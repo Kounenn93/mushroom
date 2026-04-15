@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>打菇邀請紀錄系統</title>
+    <!-- 引入 Tailwind CSS 進行快速的 RWD 排版 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Phosphor Icons 作為圖示 -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        /* 隱藏捲軸但保持可滾動 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        [x-cloak] { display: none !important; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans min-h-screen">
+
+    <!-- 頂部導覽列 -->
+    <nav class="bg-white shadow-sm sticky top-0 z-10">
+        <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <i class="ph ph-users-three text-2xl text-blue-600 mr-2"></i>
+                    <span class="font-bold text-xl text-gray-900">打菇邀請紀錄系統</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-3xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
+        
+        <!-- 頁籤切換 -->
+        <div class="flex space-x-2 mb-6 bg-gray-200 p-1 rounded-lg">
+            <button id="tab-record" onclick="switchTab('record')" class="flex-1 py-2 px-4 rounded-md shadow-sm bg-white text-blue-600 font-medium transition-colors duration-200 flex items-center justify-center">
+                <i class="ph ph-pencil-simple-line mr-2"></i> 新增紀錄
+            </button>
+            <button id="tab-query" onclick="switchTab('query')" class="flex-1 py-2 px-4 rounded-md text-gray-600 font-medium hover:bg-gray-300 transition-colors duration-200 flex items-center justify-center">
+                <i class="ph ph-magnifying-glass mr-2"></i> 查詢紀錄
+            </button>
+        </div>
+
+        <!-- 視圖 1：新增紀錄 -->
+        <div id="view-record" class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+            <h2 class="text-lg font-bold mb-4 text-gray-800">新增打菇邀請紀錄</h2>
+            <form id="recordForm" onsubmit="handleSave(event)" class="space-y-5">
+                
+                <!-- 好友名稱輸入 (含 Autocomplete 提示) -->
+                <div>
+                    <label for="memberName" class="block text-sm font-medium text-gray-700 mb-1">好友名稱</label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i class="ph ph-user text-gray-400 text-lg"></i>
+                        </div>
+                        <!-- 使用 list 屬性綁定 datalist 實現搜尋提示 -->
+                        <input type="text" id="memberName" list="membersList" required placeholder="請輸入或選擇好友名稱"
+                            class="pl-10 block w-full rounded-lg border-gray-300 border p-3 focus:ring-blue-500 focus:border-blue-500 shadow-sm transition-shadow">
+                        <!-- 資料清單 (由 JS 動態載入) -->
+                        <datalist id="membersList"></datalist>
+                    </div>
+                </div>
+
+                <!-- 日期選擇 -->
+                <div>
+                    <label for="recordDate" class="block text-sm font-medium text-gray-700 mb-1">邀請日期</label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i class="ph ph-calendar-blank text-gray-400 text-lg"></i>
+                        </div>
+                        <input type="date" id="recordDate" required
+                            class="pl-10 block w-full rounded-lg border-gray-300 border p-3 focus:ring-blue-500 focus:border-blue-500 shadow-sm transition-shadow">
+                    </div>
+                </div>
+
+                <!-- 送出按鈕 -->
+                <button type="submit" id="saveBtn"
+                    class="w-full flex justify-center items-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                    <i class="ph ph-floppy-disk mr-2 text-lg"></i> 儲存紀錄
+                </button>
+            </form>
+            
+            <!-- 訊息提示 -->
+            <div id="toast" class="hidden mt-4 p-3 rounded-lg text-center font-medium transition-all"></div>
+        </div>
+
+        <!-- 視圖 2：查詢紀錄 -->
+        <div id="view-query" class="hidden bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                <h2 class="text-lg font-bold text-gray-800">打菇邀請統計</h2>
+                <button onclick="loadSummary()" class="text-blue-600 hover:text-blue-800 p-1">
+                    <i class="ph ph-arrows-clockwise text-xl"></i>
+                </button>
+            </div>
+            
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">好友名稱</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">邀請次數</th>
+                            <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="summaryTableBody" class="bg-white divide-y divide-gray-200">
+                        <!-- 資料由 JS 動態生成 -->
+                        <tr>
+                            <td colspan="3" class="px-6 py-10 text-center text-gray-500">
+                                <i class="ph ph-spinner-gap animate-spin text-2xl mb-2 inline-block"></i>
+                                <p>載入中...</p>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- 詳情 Modal (覆蓋層) -->
+    <div id="detailsModal" class="hidden fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <!-- 背景遮罩 -->
+            <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onclick="closeModal()"></div>
+
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+
+            <!-- Modal 內容 -->
+            <div class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg w-full">
+                <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                    <div class="sm:flex sm:items-start">
+                        <div class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-blue-100 sm:mx-0 sm:h-10 sm:w-10">
+                            <i class="ph ph-calendar-check text-blue-600 text-xl"></i>
+                        </div>
+                        <div class="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left w-full">
+                            <h3 class="text-lg leading-6 font-bold text-gray-900" id="modal-title">
+                                <span id="modalMemberName" class="text-blue-600"></span> 的打菇邀請詳情
+                            </h3>
+                            <div class="mt-4">
+                                <p class="text-sm text-gray-500 mb-2">共計 <span id="modalCount" class="font-bold text-gray-800"></span> 次邀請，日期如下：</p>
+                                <ul id="modalDatesList" class="max-h-60 overflow-y-auto no-scrollbar border border-gray-100 rounded-md divide-y divide-gray-100">
+                                    <!-- 日期清單 -->
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                    <button type="button" onclick="closeModal()" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:ml-3 sm:w-auto sm:text-sm">
+                        關閉
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 環境相容設定 (讓 Canvas 預覽與 GAS 環境皆可運行) ---
+        // 為了讓這段程式碼在你目前的預覽器也能跑，如果沒有 google.script.run，就建立一個模擬器。
+        let gsRun = null;
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            gsRun = google.script.run;
+        } else {
+            // 模擬 GAS 後端 (僅供預覽測試用)
+            console.log("運行於測試環境，使用模擬資料");
+            let mockMembers = ['王小明', '陳大文', '林美玲', '李柏漢'];
+            let mockRecords = [
+                { name: '王小明', count: 3, dates: ['2023-10-01', '2023-10-05', '2023-10-10'] },
+                { name: '陳大文', count: 1, dates: ['2023-10-02'] },
+                { name: '林美玲', count: 2, dates: ['2023-10-03', '2023-10-15'] }
+            ];
+            
+            gsRun = {
+                withSuccessHandler: function(callback) {
+                    return {
+                        withFailureHandler: function(errCallback) {
+                            return {
+                                getMembers: function() { setTimeout(() => callback(mockMembers), 300); },
+                                saveRecord: function(name, date) { 
+                                    setTimeout(() => {
+                                        if(!mockMembers.includes(name)) mockMembers.push(name);
+                                        let found = mockRecords.find(r => r.name === name);
+                                        if(found) { found.count++; found.dates.push(date); }
+                                        else { mockRecords.push({name: name, count: 1, dates: [date]}); }
+                                        callback(true);
+                                    }, 500);
+                                },
+                                getSummary: function() { setTimeout(() => callback(mockRecords), 500); }
+                            }
+                        }
+                    }
+                }
+            };
+        }
+
+        // --- 全域變數 ---
+        let globalSummaryData = [];
+
+        // --- 初始化 ---
+        window.onload = function() {
+            // 預設填入今日日期
+            document.getElementById('recordDate').valueAsDate = new Date();
+            // 載入 Autocomplete 名單
+            loadMembers();
+        };
+
+        // --- 頁籤切換邏輯 ---
+        function switchTab(tabId) {
+            const btnRecord = document.getElementById('tab-record');
+            const btnQuery = document.getElementById('tab-query');
+            const viewRecord = document.getElementById('view-record');
+            const viewQuery = document.getElementById('view-query');
+
+            if (tabId === 'record') {
+                viewRecord.classList.remove('hidden');
+                viewQuery.classList.add('hidden');
+                
+                // 樣式切換
+                btnRecord.className = "flex-1 py-2 px-4 rounded-md shadow-sm bg-white text-blue-600 font-medium transition-colors duration-200 flex items-center justify-center";
+                btnQuery.className = "flex-1 py-2 px-4 rounded-md text-gray-600 font-medium hover:bg-gray-300 transition-colors duration-200 flex items-center justify-center";
+                
+                loadMembers(); // 切換回來時更新名單
+            } else {
+                viewRecord.classList.add('hidden');
+                viewQuery.classList.remove('hidden');
+                
+                // 樣式切換
+                btnQuery.className = "flex-1 py-2 px-4 rounded-md shadow-sm bg-white text-blue-600 font-medium transition-colors duration-200 flex items-center justify-center";
+                btnRecord.className = "flex-1 py-2 px-4 rounded-md text-gray-600 font-medium hover:bg-gray-300 transition-colors duration-200 flex items-center justify-center";
+                
+                loadSummary(); // 載入資料
+            }
+        }
+
+        // --- 資料操作邏輯 ---
+
+        // 載入自動完成名單
+        function loadMembers() {
+            gsRun.withSuccessHandler(function(members) {
+                const datalist = document.getElementById('membersList');
+                datalist.innerHTML = ''; // 清空
+                members.forEach(name => {
+                    const option = document.createElement('option');
+                    option.value = name;
+                    datalist.appendChild(option);
+                });
+            }).withFailureHandler(function(error) {
+                console.error("載入名單失敗", error);
+            }).getMembers();
+        }
+
+        // 儲存表單
+        function handleSave(event) {
+            event.preventDefault(); // 防止網頁重整
+            
+            const nameInput = document.getElementById('memberName');
+            const dateInput = document.getElementById('recordDate');
+            const saveBtn = document.getElementById('saveBtn');
+            const name = nameInput.value.trim();
+            const date = dateInput.value;
+
+            if (!name || !date) return;
+
+            // 鎖定按鈕，顯示載入中
+            saveBtn.disabled = true;
+            saveBtn.innerHTML = '<i class="ph ph-spinner-gap animate-spin mr-2 text-lg"></i> 儲存中...';
+
+            gsRun.withSuccessHandler(function(res) {
+                // 成功處理
+                showToast('儲存成功！', 'success');
+                nameInput.value = ''; // 清空名稱，保留日期以利連續輸入
+                saveBtn.disabled = false;
+                saveBtn.innerHTML = '<i class="ph ph-floppy-disk mr-2 text-lg"></i> 儲存紀錄';
+                loadMembers(); // 更新 Autocomplete 名單
+            }).withFailureHandler(function(error) {
+                // 失敗處理
+                showToast('儲存失敗：' + error.message, 'error');
+                saveBtn.disabled = false;
+                saveBtn.innerHTML = '<i class="ph ph-floppy-disk mr-2 text-lg"></i> 儲存紀錄';
+            }).saveRecord(name, date);
+        }
+
+        // 載入查詢資料
+        function loadSummary() {
+            const tbody = document.getElementById('summaryTableBody');
+            tbody.innerHTML = `<tr><td colspan="3" class="px-6 py-10 text-center text-gray-500"><i class="ph ph-spinner-gap animate-spin text-2xl mb-2 inline-block"></i><p>資料載入中...</p></td></tr>`;
+
+            gsRun.withSuccessHandler(function(data) {
+                globalSummaryData = data; // 存入全域供 Modal 使用
+                tbody.innerHTML = '';
+                
+                if (data.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="3" class="px-6 py-10 text-center text-gray-500">目前尚無任何紀錄</td></tr>`;
+                    return;
+                }
+
+                data.forEach((row, index) => {
+                    const tr = document.createElement('tr');
+                    tr.className = "hover:bg-blue-50 transition-colors";
+                    tr.innerHTML = `
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 flex items-center">
+                            <div class="h-8 w-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold mr-3">
+                                ${row.name.charAt(0)}
+                            </div>
+                            ${row.name}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
+                                ${row.count} 次
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                            <button onclick="openModal(${index})" class="text-blue-600 hover:text-blue-900 bg-blue-50 px-3 py-1 rounded hover:bg-blue-100 transition-colors">
+                                詳情 <i class="ph ph-caret-right ml-1"></i>
+                            </button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }).withFailureHandler(function(error) {
+                tbody.innerHTML = `<tr><td colspan="3" class="px-6 py-10 text-center text-red-500">載入失敗：${error.message}</td></tr>`;
+            }).getSummary();
+        }
+
+        // --- 介面輔助邏輯 ---
+
+        function showToast(message, type) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.remove('hidden', 'bg-green-100', 'text-green-800', 'bg-red-100', 'text-red-800');
+            
+            if (type === 'success') {
+                toast.classList.add('bg-green-100', 'text-green-800');
+            } else {
+                toast.classList.add('bg-red-100', 'text-red-800');
+            }
+            
+            // 3秒後隱藏
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+
+        function openModal(dataIndex) {
+            const data = globalSummaryData[dataIndex];
+            if (!data) return;
+
+            document.getElementById('modalMemberName').textContent = data.name;
+            document.getElementById('modalCount').textContent = data.count;
+            
+            const ul = document.getElementById('modalDatesList');
+            ul.innerHTML = '';
+            
+            // 降冪排序日期 (新的在上面)
+            const sortedDates = [...data.dates].sort((a, b) => new Date(b) - new Date(a));
+            
+            sortedDates.forEach(date => {
+                const li = document.createElement('li');
+                li.className = "px-4 py-3 text-sm text-gray-700 flex items-center";
+                li.innerHTML = `<i class="ph ph-check-circle text-green-500 mr-2"></i> ${date}`;
+                ul.appendChild(li);
+            });
+
+            document.getElementById('detailsModal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('detailsModal').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
